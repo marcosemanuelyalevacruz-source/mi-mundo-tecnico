@@ -1,0 +1,15 @@
+{
+  "name": "mi-mundo-tecnico-backend",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
+  }
+}
