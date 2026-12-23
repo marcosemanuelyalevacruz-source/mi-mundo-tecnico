@@ -32,6 +32,17 @@ function quitarGuionesDeLosExtremos(texto: string): string {
 }
 
 /**
+ * Quita los guiones de los extremos y recorta el texto al largo máximo.
+ *
+ * Se quitan los guiones antes de recortar para que los del principio no gasten
+ * largo, y otra vez después porque el recorte puede dejar un guion al final.
+ */
+function recortarSinGuiones(texto: string): string {
+  const sinGuiones = quitarGuionesDeLosExtremos(texto);
+  return quitarGuionesDeLosExtremos(sinGuiones.slice(0, LARGO_MAXIMO_NOMBRE_LIMPIO));
+}
+
+/**
  * Convierte el nombre de un proyecto en un nombre de carpeta seguro.
  *
  * Pasos:
@@ -58,9 +69,7 @@ export function limpiarNombre(nombre: string): string {
 
   const sinTildes = nombre.normalize("NFD").replace(/\p{M}/gu, "");
   const conGuiones = sinTildes.toLowerCase().replace(/[^a-z0-9_]+/g, "-");
-  const recortado = quitarGuionesDeLosExtremos(conGuiones).slice(0, LARGO_MAXIMO_NOMBRE_LIMPIO);
-  // El recorte puede dejar un guion al final: se vuelve a limpiar.
-  const limpio = quitarGuionesDeLosExtremos(recortado);
+  const limpio = recortarSinGuiones(conGuiones);
 
   if (limpio === "") {
     throw new ErrorNombreInvalido(
