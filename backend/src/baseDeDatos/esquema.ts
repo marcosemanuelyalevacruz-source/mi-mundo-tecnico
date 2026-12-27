@@ -5,6 +5,7 @@
  * ruta del archivo de la base: de eso se ocupa `conexion.ts`.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { ejecutarEnTransaccion } from "./transaccion.js";
 
 /** Versión actual del esquema, guardada en `PRAGMA user_version`. */
 export const VERSION_ESQUEMA = 1;
@@ -109,13 +110,12 @@ export function crearEsquema(baseDeDatos: DatabaseSync): void {
     );
   }
 
-  baseDeDatos.exec("BEGIN");
   try {
-    baseDeDatos.exec(SENTENCIAS_ESQUEMA);
-    baseDeDatos.exec(`PRAGMA user_version = ${VERSION_ESQUEMA}`);
-    baseDeDatos.exec("COMMIT");
+    ejecutarEnTransaccion(baseDeDatos, () => {
+      baseDeDatos.exec(SENTENCIAS_ESQUEMA);
+      baseDeDatos.exec(`PRAGMA user_version = ${VERSION_ESQUEMA}`);
+    });
   } catch (error) {
-    baseDeDatos.exec("ROLLBACK");
     throw new ErrorEsquema(
       `No se pudo crear el esquema de la base de datos: ${error instanceof Error ? error.message : String(error)}`,
     );
