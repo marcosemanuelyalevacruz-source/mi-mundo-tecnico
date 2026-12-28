@@ -55,11 +55,11 @@ export interface Proyecto {
   kanbanModificadoEn: string;
 }
 
-/** Datos de un proyecto recién creado. */
-export interface ProyectoCreado {
-  id: number;
-  /** Nombre tal como lo escribió el usuario (sin espacios en los extremos). */
-  nombre: string;
+/**
+ * Datos de un proyecto recién creado: los de {@link Proyecto} más los internos
+ * (carpeta física y raíz). El `nombre` no lleva espacios en los extremos.
+ */
+export interface ProyectoCreado extends Proyecto {
   /** Nombre de la carpeta física dentro de `biblioteca/`: `nombre-limpio-id`. */
   carpetaFisica: string;
   /** Id de la carpeta raíz, que se crea junto con el proyecto. */
@@ -218,7 +218,8 @@ export function crearProyecto(baseDeDatos: DatabaseSync, nombre: string): Proyec
         .prepare("INSERT INTO carpeta (nombre, carpeta_padre_id, proyecto_id) VALUES (?, NULL, ?)")
         .run(nombreProyecto, id).lastInsertRowid,
     );
-    return { id, nombre: nombreProyecto, carpetaFisica, carpetaRaizId };
+    // La fecha del Kanban la pone la base por defecto; se lee para devolverla igual a la guardada.
+    return { ...buscarProyecto(baseDeDatos, id), carpetaFisica, carpetaRaizId };
   });
 }
 

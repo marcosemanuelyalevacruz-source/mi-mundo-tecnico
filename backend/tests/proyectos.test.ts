@@ -45,6 +45,14 @@ describe("crearProyecto", () => {
       expect(String(fila?.["kanban_modificado_en"])).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
     });
 
+    it("devuelve también la fecha del Kanban, igual a la guardada en la base", () => {
+      const proyecto = crearProyecto(bd, "Mate");
+
+      const columna = bd.prepare("SELECT kanban_modificado_en FROM proyecto WHERE id = ?").get(proyecto.id);
+      expect(proyecto.kanbanModificadoEn).toBe(columna?.["kanban_modificado_en"]);
+      expect(proyecto.kanbanModificadoEn).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+    });
+
     it("crea la carpeta raíz con el mismo nombre del proyecto y sin padre", () => {
       const proyecto = crearProyecto(bd, "Matemáticas");
 
