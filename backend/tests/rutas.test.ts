@@ -300,4 +300,37 @@ describe("rutas de proyectos (GET, POST, PATCH y DELETE /api/proyectos)", () => 
       expect(codigoDe(respuesta)).toBe("ID_INVALIDO");
     });
   });
+
+  describe("método no permitido: 405 con la cabecera Allow", () => {
+    it.each([
+      ["PUT", "/api/proyectos", "GET, POST"],
+      ["DELETE", "/api/proyectos", "GET, POST"],
+      ["OPTIONS", "/api/proyectos", "GET, POST"],
+      ["POST", "/api/proyectos/1", "PATCH, DELETE"],
+      ["GET", "/api/proyectos/1", "PATCH, DELETE"],
+      ["PUT", "/api/proyectos/1", "PATCH, DELETE"],
+    ])("%s %s da 405 y Allow: %s", async (metodo, ruta, permitidos) => {
+      // fetch no admite cuerpo en GET; en OPTIONS tampoco hace falta.
+      const respuesta = await pedir(metodo, ruta, ["GET", "OPTIONS"].includes(metodo) ? undefined : {});
+
+      expect(respuesta.estado).toBe(405);
+      expect(respuesta.cabeceras.get("Allow")).toBe(permitidos);
+      expect(codigoDe(respuesta)).toBe("METODO_NO_PERMITIDO");
+    });
+
+    it("un método no permitido no cambia nada en la base", async () => {
+      const { id } = crearProyecto(bd, "Mate");
+
+      await pedir("PUT", `/api/proyectos/${id}`, { nombre: "Otro" });
+      await pedir("POST", `/api/proyectos/${id}`, { nombre: "Otro" });
+
+      const lista = (await pedir("GET", "/api/proyectos")).json as Array<Record<string, unknown>>;
+      expect(lista.map((p) => p["nombre"])).toEqual(["Mate"]);
+    });
+
+    it("los métodos permitidos siguen funcionando", async () => {
+      expect((await pedir("GET", "/api/proyectos")).estado).toBe(200);
+      expect((await pedir("POST", "/api/proyectos", { nombre: "Mate" })).estado).toBe(201);
+    });
+  });
 });
