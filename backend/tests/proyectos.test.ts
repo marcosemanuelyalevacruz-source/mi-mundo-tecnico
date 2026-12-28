@@ -45,12 +45,56 @@ describe("crearProyecto", () => {
       expect(fila?.["proyecto_id"]).toBe(proyecto.id);
     });
 
-    it("dos proyectos con el mismo nombre limpio tienen carpetas físicas distintas", () => {
-      // "Mi Proyecto" y "mi-proyecto" son nombres distintos pero se limpian igual.
-      const primero = crearProyecto(bd, "Mi Proyecto");
-      const segundo = crearProyecto(bd, "mi-proyecto");
+    it("dos proyectos con nombres distintos tienen carpetas físicas distintas", () => {
+      const primero = crearProyecto(bd, "Matemáticas 1");
+      const segundo = crearProyecto(bd, "Matemáticas 2");
 
       expect(primero.carpetaFisica).not.toBe(segundo.carpetaFisica);
+    });
+  });
+
+  // Decisión 63: dos nombres que se limpian igual cuentan como el mismo nombre.
+  describe("unicidad por nombre limpio (decisión 63)", () => {
+    it.each([
+      ["Mi Proyecto", "mi-proyecto"],
+      ["Año", "ano"],
+      ["Año", "ANO"],
+      ["Ñandú", "NANDU"],
+      ["Mi   Proyecto!", "mi proyecto"],
+    ])("rechaza %j si ya existe %j", (existente, nuevo) => {
+      crearProyecto(bd, existente);
+
+      expect(() => crearProyecto(bd, nuevo)).toThrow(ErrorProyecto);
+      expect(() => crearProyecto(bd, existente)).toThrow(ErrorProyecto);
+    });
+
+    it("no deja ninguna fila a medias al rechazar el equivalente", () => {
+      crearProyecto(bd, "Mi Proyecto");
+
+      expect(() => crearProyecto(bd, "mi-proyecto")).toThrow(ErrorProyecto);
+      expect(contar(bd, "proyecto")).toBe(1);
+      expect(contar(bd, "carpeta")).toBe(1);
+    });
+
+    it("el mensaje nombra el proyecto que ya existe", () => {
+      crearProyecto(bd, "Mi Proyecto");
+
+      expect(() => crearProyecto(bd, "mi-proyecto")).toThrow(/Mi Proyecto/);
+    });
+
+    it("acepta nombres que solo se parecen: otro número o un sufijo distinto", () => {
+      crearProyecto(bd, "Mi Proyecto");
+
+      expect(() => crearProyecto(bd, "Mi Proyecto 2")).not.toThrow();
+      expect(() => crearProyecto(bd, "Mi Proyecto 2 b")).not.toThrow();
+      expect(contar(bd, "proyecto")).toBe(3);
+    });
+
+    it("ignora un proyecto guardado con un nombre que no se puede limpiar", () => {
+      // Un nombre así solo existiría si alguien insertó directo en la base.
+      bd.prepare("INSERT INTO proyecto (nombre) VALUES ('???')").run();
+
+      expect(() => crearProyecto(bd, "Notas")).not.toThrow();
     });
   });
 
