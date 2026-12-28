@@ -3,7 +3,16 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { abrirBaseDeDatos, RUTA_EN_MEMORIA } from "../src/baseDeDatos/conexion.js";
 import { LARGO_MAXIMO_NOMBRE } from "../src/baseDeDatos/esquema.js";
-import { crearProyecto, ErrorProyecto } from "../src/baseDeDatos/proyectos.js";
+import {
+  crearProyecto,
+  eliminarProyecto,
+  ErrorConfirmacionIncorrecta,
+  ErrorProyecto,
+  ErrorProyectoDuplicado,
+  ErrorProyectoNoEncontrado,
+  listarProyectos,
+  renombrarProyecto,
+} from "../src/baseDeDatos/proyectos.js";
 import { ErrorNombreInvalido } from "../src/utilidades/limpiarNombre.js";
 
 /** Cuenta las filas de una tabla. */
@@ -172,6 +181,212 @@ describe("crearProyecto", () => {
     it("proyectos.ts no importa ningún módulo de archivos", () => {
       const codigo = readFileSync(new URL("../src/baseDeDatos/proyectos.ts", import.meta.url), "utf8");
       expect(codigo).not.toMatch(/node:fs|from "fs"|node:child_process/);
+    });
+  });
+});
+
+describe("subclases de error de crearProyecto", () => {
+  it("un nombre equivalente lanza ErrorProyectoDuplicado, que sigue siendo un ErrorProyecto", () => {
+    const bd = abrirBaseDeDatos(RUTA_EN_MEMORIA);
+    crearProyecto(bd, "Mi Proyecto");
+
+    const intento = () => crearProyecto(bd, "mi-proyecto");
+    expect(intento).toThrow(ErrorProyectoDuplicado);
+    expect(intento).toThrow(ErrorProyecto);
+    bd.close();
+  });
+
+  it("un nombre demasiado largo es un ErrorProyecto, pero no un duplicado", () => {
+    const bd = abrirBaseDeDatos(RUTA_EN_MEMORIA);
+
+    try {
+      crearProyecto(bd, "a".repeat(LARGO_MAXIMO_NOMBRE + 1));
+      expect.unreachable("debía lanzar un error");
+    } catch (error) {
+      expect(error).toBeInstanceOf(ErrorProyecto);
+      expect(error).not.toBeInstanceOf(ErrorProyectoDuplicado);
+    }
+    bd.close();
+  });
+});
+
+describe("listarProyectos, renombrarProyecto y eliminarProyecto", () => {
+  let bd: DatabaseSync;
+
+  beforeEach(() => {
+    bd = abrirBaseDeDatos(RUTA_EN_MEMORIA);
+  });
+
+  afterEach(() => {
+    bd.close();
+  });
+
+  /** Lee el nombre del proyecto y el de su carpeta raíz. */
+  function leerNombres(id: number): { proyecto: unknown; raiz: unknown; carpetaFisica: unknown } {
+    const proyecto = bd.prepare("SELECT nombre, carpeta_fisica FROM proyecto WHERE id = ?").get(id);
+    const raiz = bd
+      .prepare("SELECT nombre FROM carpeta WHERE proyecto_id = ? AND carpeta_padre_id IS NULL")
+      .get(id);
+    return {
+      proyecto: proyecto?.["nombre"],
+      raiz: raiz?.["nombre"],
+      carpetaFisica: proyecto?.["carpeta_fisica"],
+    };
+  }
+
+  describe("listarProyectos", () => {
+    it("devuelve una lista vacía si no hay proyectos", () => {
+      expect(listarProyectos(bd)).toEqual([]);
+    });
+
+    it("devuelve id, nombre y fecha del Kanban, ordenados por nombre sin distinguir mayúsculas", () => {
+      crearProyecto(bd, "beta");
+      crearProyecto(bd, "Alfa");
+      crearProyecto(bd, "Gamma");
+
+      const lista = listarProyectos(bd);
+
+      expect(lista.map((p) => p.nombre)).toEqual(["Alfa", "beta", "Gamma"]);
+      expect(Object.keys(lista[0] ?? {}).sort()).toEqual(["id", "kanbanModificadoEn", "nombre"]);
+    });
+  });
+
+  describe("renombrarProyecto: caso correcto", () => {
+    it("cambia el nombre del proyecto y el de su carpeta raíz, y no toca carpeta_fisica", () => {
+      const creado = crearProyecto(bd, "Viejo");
+
+      const renombrado = renombrarProyecto(bd, creado.id, "Nuevo Nombre");
+
+      expect(renombrado.nombre).toBe("Nuevo Nombre");
+      expect(leerNombres(creado.id)).toEqual({
+        proyecto: "Nuevo Nombre",
+        raiz: "Nuevo Nombre",
+        carpetaFisica: creado.carpetaFisica,
+      });
+    });
+
+    it("no modifica las subcarpetas ni la fecha del Kanban", () => {
+      const creado = crearProyecto(bd, "Viejo");
+      bd.prepare(
+        "INSERT INTO carpeta (nombre, carpeta_padre_id, proyecto_id) VALUES ('apuntes', ?, ?)",
+      ).run(creado.carpetaRaizId, creado.id);
+      const antes = listarProyectos(bd)[0]?.kanbanModificadoEn;
+
+      const renombrado = renombrarProyecto(bd, creado.id, "Nuevo");
+
+      const sub = bd.prepare("SELECT nombre FROM carpeta WHERE nombre = 'apuntes'").get();
+      expect(sub?.["nombre"]).toBe("apuntes");
+      expect(renombrado.kanbanModificadoEn).toBe(antes);
+    });
+  });
+
+  describe("renombrarProyecto: decisión 63", () => {
+    it("rechaza un nombre equivalente al de OTRO proyecto y no cambia nada", () => {
+      crearProyecto(bd, "Mi Proyecto");
+      const otro = crearProyecto(bd, "Otro");
+
+      expect(() => renombrarProyecto(bd, otro.id, "mi-proyecto")).toThrow(ErrorProyectoDuplicado);
+      expect(leerNombres(otro.id).proyecto).toBe("Otro");
+      expect(leerNombres(otro.id).raiz).toBe("Otro");
+    });
+
+    it("permite cambiar solo las mayúsculas del propio nombre", () => {
+      const creado = crearProyecto(bd, "notas");
+
+      expect(renombrarProyecto(bd, creado.id, "Notas").nombre).toBe("Notas");
+    });
+
+    it("permite pasar del propio nombre a una variante equivalente", () => {
+      const creado = crearProyecto(bd, "Mi Proyecto");
+
+      expect(renombrarProyecto(bd, creado.id, "mi-proyecto").nombre).toBe("mi-proyecto");
+    });
+
+    it("permite renombrar con el mismo nombre", () => {
+      const creado = crearProyecto(bd, "Igual");
+
+      expect(() => renombrarProyecto(bd, creado.id, "Igual")).not.toThrow();
+    });
+  });
+
+  describe("renombrarProyecto: datos inválidos y límites", () => {
+    it("lanza ErrorProyectoNoEncontrado con un id que no existe", () => {
+      expect(() => renombrarProyecto(bd, 999, "X")).toThrow(ErrorProyectoNoEncontrado);
+    });
+
+    it("lanza ErrorNombreInvalido y deja el nombre como estaba", () => {
+      const creado = crearProyecto(bd, "Bueno");
+
+      expect(() => renombrarProyecto(bd, creado.id, "///")).toThrow(ErrorNombreInvalido);
+      expect(leerNombres(creado.id).proyecto).toBe("Bueno");
+    });
+
+    it("acepta 100 caracteres y rechaza 101 con ErrorProyecto", () => {
+      const creado = crearProyecto(bd, "Bueno");
+
+      expect(() => renombrarProyecto(bd, creado.id, "a".repeat(LARGO_MAXIMO_NOMBRE))).not.toThrow();
+      expect(() => renombrarProyecto(bd, creado.id, "b".repeat(LARGO_MAXIMO_NOMBRE + 1))).toThrow(
+        ErrorProyecto,
+      );
+    });
+
+    it("si falla el cambio de la carpeta raíz, se deshace también el del proyecto", () => {
+      const creado = crearProyecto(bd, "Bueno");
+      bd.exec(`
+        CREATE TRIGGER falla_al_renombrar_carpeta BEFORE UPDATE ON carpeta
+        BEGIN SELECT RAISE(ABORT, 'error forzado por la prueba'); END;
+      `);
+
+      expect(() => renombrarProyecto(bd, creado.id, "Nuevo")).toThrow(/error forzado/);
+      expect(leerNombres(creado.id).proyecto).toBe("Bueno");
+      expect(bd.isTransaction).toBe(false);
+    });
+  });
+
+  describe("eliminarProyecto", () => {
+    it("con la confirmación exacta borra el proyecto y sus carpetas, y deja los de otros", () => {
+      const mate = crearProyecto(bd, "Mate");
+      crearProyecto(bd, "Física");
+
+      eliminarProyecto(bd, mate.id, "Mate");
+
+      expect(listarProyectos(bd).map((p) => p.nombre)).toEqual(["Física"]);
+      expect(contar(bd, "carpeta")).toBe(1);
+    });
+
+    it.each(["mate", "Mate ", " Mate", "MATE", "", "Mat"])(
+      "rechaza la confirmación %j y no borra nada",
+      (confirmacion) => {
+        const mate = crearProyecto(bd, "Mate");
+        // Guarda: si alguien agrega a la lista la confirmación correcta, la prueba falla aquí.
+        expect(confirmacion).not.toBe(mate.nombre);
+
+        expect(() => eliminarProyecto(bd, mate.id, confirmacion)).toThrow(ErrorConfirmacionIncorrecta);
+        expect(contar(bd, "proyecto")).toBe(1);
+        expect(contar(bd, "carpeta")).toBe(1);
+      },
+    );
+
+    it("rechaza una confirmación que no es texto", () => {
+      const mate = crearProyecto(bd, "Mate");
+
+      expect(() => eliminarProyecto(bd, mate.id, undefined as unknown as string)).toThrow(
+        ErrorConfirmacionIncorrecta,
+      );
+      expect(contar(bd, "proyecto")).toBe(1);
+    });
+
+    it("lanza ErrorProyectoNoEncontrado con un id que no existe", () => {
+      expect(() => eliminarProyecto(bd, 999, "X")).toThrow(ErrorProyectoNoEncontrado);
+    });
+
+    it("el nombre queda libre y el proyecto nuevo recibe otra carpeta física", () => {
+      const viejo = crearProyecto(bd, "Mate");
+      eliminarProyecto(bd, viejo.id, "Mate");
+
+      const nuevo = crearProyecto(bd, "Mate");
+
+      expect(nuevo.carpetaFisica).not.toBe(viejo.carpetaFisica);
     });
   });
 });
