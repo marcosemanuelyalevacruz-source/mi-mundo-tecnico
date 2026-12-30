@@ -5,22 +5,25 @@
  * cargando, error o la lista.
  */
 import { useProyectos } from "../hooks/useProyectos";
+import { FormularioCrear } from "./FormularioCrear";
 import { ListaProyectos } from "./ListaProyectos";
+import { MensajeError } from "./MensajeError";
 
 export function App() {
-  const { proyectos, cargando, errorLista, recargar } = useProyectos();
+  const { proyectos, cargando, errorLista, recargar, crear } = useProyectos();
 
   return (
     <main>
       <h1>Mi Mundo Técnico</h1>
       <h2>Proyectos</h2>
 
+      <FormularioCrear alCrear={crear} />
+
       {cargando && <p>Cargando proyectos…</p>}
 
-      {/* `role="alert"` hace que un lector de pantalla anuncie el error al aparecer. */}
       {errorLista !== null && (
-        <div role="alert">
-          <p>{errorLista.message}</p>
+        <div>
+          <MensajeError mensaje={errorLista.message} />
           <button type="button" onClick={() => void recargar()}>
             Reintentar
           </button>
