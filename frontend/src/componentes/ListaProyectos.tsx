@@ -1,15 +1,20 @@
 /**
- * Lista de proyectos. Solo dibuja lo que recibe: no pide datos ni guarda estado.
+ * Lista de proyectos. Solo dibuja lo que recibe: no pide datos ni guarda estado
+ * propio (cada fila lo guarda en `ItemProyecto`).
  */
 import type { Proyecto } from "../tipos";
+import type { ResultadoOperacion } from "../utilidades/ejecutarOperacion";
+import { ItemProyecto } from "./ItemProyecto";
 
 /** Datos que recibe el componente (en React se llaman "props"). */
 interface PropiedadesListaProyectos {
   proyectos: Proyecto[];
+  /** Cambia el nombre de un proyecto; se pasa a cada fila. */
+  alRenombrar: (id: number, nombre: string) => Promise<ResultadoOperacion<unknown>>;
 }
 
-/** Muestra un aviso si no hay proyectos, o la lista con el nombre de cada uno. */
-export function ListaProyectos({ proyectos }: PropiedadesListaProyectos) {
+/** Muestra un aviso si no hay proyectos, o la lista con una fila por proyecto. */
+export function ListaProyectos({ proyectos, alRenombrar }: PropiedadesListaProyectos) {
   if (proyectos.length === 0) {
     return <p>Todavía no hay proyectos.</p>;
   }
@@ -17,8 +22,10 @@ export function ListaProyectos({ proyectos }: PropiedadesListaProyectos) {
   return (
     <ul>
       {proyectos.map((proyecto) => (
-        // `key` ayuda a React a saber cuál elemento es cuál cuando la lista cambia.
-        <li key={proyecto.id}>{proyecto.nombre}</li>
+        // `key` ayuda a React a saber cuál fila es cuál cuando la lista cambia: con el
+        // `id`, cada fila conserva su propio estado (por ejemplo, estar en edición)
+        // aunque la lista se recargue o cambie de orden.
+        <ItemProyecto key={proyecto.id} proyecto={proyecto} alRenombrar={alRenombrar} />
       ))}
     </ul>
   );

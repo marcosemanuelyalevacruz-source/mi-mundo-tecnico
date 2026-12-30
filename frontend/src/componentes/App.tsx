@@ -10,7 +10,7 @@ import { ListaProyectos } from "./ListaProyectos";
 import { MensajeError } from "./MensajeError";
 
 export function App() {
-  const { proyectos, cargando, errorLista, recargar, crear } = useProyectos();
+  const { proyectos, cargando, errorLista, recargar, crear, renombrar } = useProyectos();
 
   return (
     <main>
@@ -30,7 +30,7 @@ export function App() {
         </div>
       )}
 
-      {!cargando && errorLista === null && <ListaProyectos proyectos={proyectos} />}
+      {!cargando && errorLista === null && <ListaProyectos proyectos={proyectos} alRenombrar={renombrar} />}
     </main>
   );
 }
