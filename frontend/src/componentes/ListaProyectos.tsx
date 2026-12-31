@@ -11,10 +11,12 @@ interface PropiedadesListaProyectos {
   proyectos: Proyecto[];
   /** Cambia el nombre de un proyecto; se pasa a cada fila. */
   alRenombrar: (id: number, nombre: string) => Promise<ResultadoOperacion<unknown>>;
+  /** Elimina un proyecto tras confirmar su nombre; se pasa a cada fila. */
+  alEliminar: (id: number, confirmacion: string) => Promise<ResultadoOperacion<unknown>>;
 }
 
 /** Muestra un aviso si no hay proyectos, o la lista con una fila por proyecto. */
-export function ListaProyectos({ proyectos, alRenombrar }: PropiedadesListaProyectos) {
+export function ListaProyectos({ proyectos, alRenombrar, alEliminar }: PropiedadesListaProyectos) {
   if (proyectos.length === 0) {
     return <p>Todavía no hay proyectos.</p>;
   }
@@ -25,7 +27,12 @@ export function ListaProyectos({ proyectos, alRenombrar }: PropiedadesListaProye
         // `key` ayuda a React a saber cuál fila es cuál cuando la lista cambia: con el
         // `id`, cada fila conserva su propio estado (por ejemplo, estar en edición)
         // aunque la lista se recargue o cambie de orden.
-        <ItemProyecto key={proyecto.id} proyecto={proyecto} alRenombrar={alRenombrar} />
+        <ItemProyecto
+          key={proyecto.id}
+          proyecto={proyecto}
+          alRenombrar={alRenombrar}
+          alEliminar={alEliminar}
+        />
       ))}
     </ul>
   );
